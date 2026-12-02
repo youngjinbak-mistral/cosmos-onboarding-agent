@@ -1,0 +1,96 @@
+import json
+import re
+
+from worker import messages, qa
+
+OWNER = "U0CC1A4LUPP"
+
+
+def _all_text(blocks: list[dict]) -> str:
+    return json.dumps(blocks)
+
+
+def test_checklist_covers_required_onboarding_steps() -> None:
+    text, blocks = messages.onboarding_checklist("U123", OWNER)
+    body = _all_text(blocks)
+    for needle in [
+        "Navan",
+        "Travelling Abroad Request Form",
+        "Regular KKB ID",
+        "name.ext.mstr",
+        "at least 1 day ahead",
+        "KakaoTalk",
+        "meliodi",
+        "service desk",
+        "sealed",
+        "HDMI hub",
+        "Alpha Dom Tower 6F",
+        "Gravity Pangyo",
+        "Task management",
+        "Team schedule",
+    ]:
+        assert needle in body, needle
+    assert f"<@{OWNER}>" in body
+    assert "<@U123>" in text
+
+
+def test_messages_never_contain_client_contacts_or_phone_numbers() -> None:
+    _, checklist = messages.onboarding_checklist("U123", OWNER)
+    _, reminder = messages.arrival_reminder("U123", "2026-12-07", "2027-04-30", OWNER)
+    for payload in (_all_text(checklist), _all_text(reminder), messages.channel_welcome("U123")):
+        assert "kakaobank.com" not in payload
+        assert not re.search(r"\+?82[-\s]?\d", payload)
+
+
+def test_knowledge_pack_has_no_client_emails() -> None:
+    pack = qa.knowledge_pack()
+    assert "@kakaobank.com" not in pack
+    assert "@p.kakaobank.com" not in pack
+
+
+def test_reminder_mentions_dates() -> None:
+    text, _ = messages.arrival_reminder("U1", "2026-12-07", "2027-04-30", OWNER)
+    assert "2026-12-07 to 2027-04-30" in text
+
+
+def test_clean_question_strips_mentions() -> None:
+    assert qa.clean_question("<@U0BOT> where is the office?") == "where is the office?"
+    assert qa.clean_question("<@U0BOT|buddy>   ") == ""
+
+
+def test_parse_answer_json_and_sources_rendered_as_titles() -> None:
+    raw = json.dumps({"answer": "Go to the service desk [S5].", "sources": ["S5"], "covered": True})
+    answer = qa.parse_answer(raw, OWNER)
+    reply = qa.format_reply(answer)
+    assert "[S5]" not in reply
+    assert "Bringing your Mistral laptop into the office (registration)" in reply
+
+
+def test_parse_answer_code_fence_and_unknown_source() -> None:
+    raw = "```json\n" + json.dumps({"answer": "Ask @YJ.", "sources": ["S99"], "covered": False}) + "\n```"
+    answer = qa.parse_answer(raw, OWNER)
+    assert answer.covered is False
+    assert f"<@{OWNER}>" in answer.answer
+    assert "Source:" not in qa.format_reply(answer)
+
+
+def test_parse_answer_empty_falls_back_to_owner() -> None:
+    answer = qa.parse_answer("", OWNER)
+    assert answer.covered is False
+    assert OWNER in answer.answer
+
+
+def test_system_prompt_embeds_pack() -> None:
+    prompt = qa.system_prompt()
+    assert "{knowledge}" not in prompt
+    assert "## [S4] Two laptops" in prompt
+
+
+def test_parse_answer_links_yj_to_owner() -> None:
+    raw = json.dumps({"answer": "DM YJ with your details, or ask @YJ.", "sources": [], "covered": True})
+    assert qa.parse_answer(raw, OWNER).answer == f"DM <@{OWNER}> with your details, or ask <@{OWNER}>."
+
+
+def test_format_reply_splits_inline_bullets() -> None:
+    answer = qa.QaAnswer(answer="• Use KakaoTalk or email. • Nothing else.", sources=[])
+    assert qa.format_reply(answer) == "• Use KakaoTalk or email.\n• Nothing else."
