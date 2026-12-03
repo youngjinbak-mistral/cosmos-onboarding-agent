@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from pydantic import BaseModel
 
 import mistralai.workflows as workflows
@@ -20,7 +22,7 @@ class SlackEventResult(BaseModel):
     deliveries: list[Delivery] = []
 
 
-@workflows.workflow.define(name="cosmos-onsite-slack-events")
+@workflows.workflow.define(name="cosmos-onsite-slack-events", execution_timeout=timedelta(minutes=15))
 class CosmosOnsiteSlackEvents:
     @workflows.workflow.entrypoint
     async def run(self, event: slack.Event) -> SlackEventResult:

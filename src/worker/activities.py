@@ -1,6 +1,4 @@
 import datetime
-import re
-import unicodedata
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -11,7 +9,6 @@ from mistralai.workflows.client import get_mistral_client
 
 from worker import messages, qa
 from worker.config import Settings, load_settings
-from worker.notion_api import NotionClient, OnsiteStint
 from worker.slack_api import SlackClient
 
 KST = ZoneInfo("Asia/Seoul")
@@ -44,12 +41,6 @@ class ReplyInput(BaseModel):
     thread_ts: str
     user: str
     reply: str
-
-
-class ReminderResult(BaseModel):
-    day: str
-    reminded: list[Delivery] = Field(default_factory=list)
-    unresolved: list[str] = Field(default_factory=list)
 
 
 async def deliver(
@@ -139,61 +130,100 @@ async def post_answer(reply: ReplyInput) -> Delivery:
     )
 
 
-def _name_key(value: str) -> str:
-    ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z]", "", ascii_value.lower())
+MAX_DAYS_AHEAD = 120
+REMIND_HOUR_KST = 18
 
 
-def _title_name(title: str) -> str:
-    return re.split(r"\bon[\s-]?site\b", title, flags=re.IGNORECASE)[0].strip()
+class ArrivalPick(BaseModel):
+    clicker: str
+    channel: str
+    message_ts: str
+    block_id: str
+    selected_date: str
+    blocks: list[dict[str, Any]] = Field(default_factory=list)
 
 
-async def _resolve_user(slack: SlackClient, stint: OnsiteStint, members: list[dict[str, Any]]) -> str | None:
-    for email in stint.assignee_emails:
-        user_id = await slack.lookup_by_email(email)
-        if user_id:
-            return user_id
-    wanted = _name_key(_title_name(stint.title))
-    if not wanted:
-        return None
-    matches = []
-    for member in members:
-        profile = member.get("profile", {})
-        names = [member.get("real_name", ""), profile.get("real_name", ""), profile.get("display_name", "")]
-        keys = {_name_key(n) for n in names if n}
-        keys.discard("")
-        if wanted in keys or (len(wanted) >= 3 and any(k.startswith(wanted) for k in keys)):
-            matches.append(member.get("id"))
-    return matches[0] if len(set(matches)) == 1 else None
+class ArrivalPlan(BaseModel):
+    status: str
+    target: str = ""
+    arrival: str = ""
+    remind_at: str | None = None
+    channel: str = ""
+    message_ts: str = ""
 
 
-def tomorrow_kst(now_utc: datetime.datetime | None = None) -> str:
-    now = (now_utc or datetime.datetime.now(datetime.timezone.utc)).astimezone(KST)
-    return (now.date() + datetime.timedelta(days=1)).isoformat()
+class ReminderRequest(BaseModel):
+    target: str
+    arrival: str
+    channel: str
+    message_ts: str
+    check_current: bool
+    is_today: bool = False
 
 
-@workflows.activity(start_to_close_timeout=datetime.timedelta(minutes=5), retry_policy_max_attempts=2)
-async def send_arrival_reminders(day: str | None) -> ReminderResult:
+def today_kst(now_utc: datetime.datetime | None = None) -> datetime.date:
+    return (now_utc or datetime.datetime.now(datetime.timezone.utc)).astimezone(KST).date()
+
+
+def plan_for(arrival: datetime.date, now_utc: datetime.datetime) -> tuple[str, datetime.datetime | None]:
+    today = today_kst(now_utc)
+    if arrival < today:
+        return "past", None
+    if arrival > today + datetime.timedelta(days=MAX_DAYS_AHEAD):
+        return "too_far", None
+    remind_at = datetime.datetime.combine(
+        arrival - datetime.timedelta(days=1), datetime.time(REMIND_HOUR_KST), tzinfo=KST
+    ).astimezone(datetime.timezone.utc)
+    if remind_at <= now_utc:
+        return "immediate", remind_at
+    return "scheduled", remind_at
+
+
+def arrival_note(status: str, remind_at: datetime.datetime | None) -> str:
+    if status == "too_far":
+        return f"That's more than {MAX_DAYS_AHEAD} days away. Pick it again closer to the date."
+    remind_on = remind_at.astimezone(KST).date().isoformat() if remind_at else None
+    return messages.arrival_note(remind_on, status)
+
+
+@workflows.activity(retry_policy_max_attempts=3)
+async def plan_arrival(pick: ArrivalPick) -> ArrivalPlan:
     settings, slack = _settings_and_slack()
-    target_day = day or tomorrow_kst()
-    notion = NotionClient(settings.notion_token)
-    stints = await notion.stints_starting_on(settings.team_schedule_database_id, target_day)
-    result = ReminderResult(day=target_day)
-    if not stints:
-        return result
-    member_ids = await slack.channel_members(settings.channel_id)
-    members = [await slack.user_info(uid) for uid in member_ids]
-    for stint in stints:
-        user_id = await _resolve_user(slack, stint, members)
-        if not user_id:
-            result.unresolved.append(stint.title)
-            await deliver(
-                slack,
-                settings,
-                settings.owner_user_id,
-                messages.owner_unresolved_stint(stint.title, stint.start),
-            )
-            continue
-        text, blocks = messages.arrival_reminder(user_id, stint.start, stint.end, settings.owner_user_id)
-        result.reminded.append(await deliver(slack, settings, user_id, text, blocks))
-    return result
+    if not pick.block_id.startswith(messages.ARRIVAL_BLOCK_PREFIX):
+        return ArrivalPlan(status="ignored")
+    target = pick.block_id.removeprefix(messages.ARRIVAL_BLOCK_PREFIX)
+    allowed = pick.clicker == target or (settings.dry_run and pick.clicker == settings.dry_run_user_id)
+    if not allowed:
+        return ArrivalPlan(status="ignored", target=target)
+    try:
+        arrival = datetime.date.fromisoformat(pick.selected_date)
+    except ValueError:
+        return ArrivalPlan(status="ignored", target=target)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    status, remind_at = plan_for(arrival, now)
+    keep = status in {"scheduled", "immediate"}
+    block = messages.arrival_block(target, arrival.isoformat() if keep else None, arrival_note(status, remind_at))
+    if not keep:
+        block["text"]["text"] = f"*6. When is your first on-site day?* {arrival_note(status, remind_at)}"
+    blocks = messages.replace_arrival_block(pick.blocks, block) if pick.blocks else [block]
+    await slack.update_message(pick.channel, pick.message_ts, "Your Cosmos on-site checklist", blocks)
+    return ArrivalPlan(
+        status=status,
+        target=target,
+        arrival=arrival.isoformat(),
+        remind_at=remind_at.isoformat() if remind_at else None,
+        channel=pick.channel,
+        message_ts=pick.message_ts,
+    )
+
+
+@workflows.activity(retry_policy_max_attempts=3)
+async def send_arrival_reminder(request: ReminderRequest) -> Delivery:
+    settings, slack = _settings_and_slack()
+    if request.check_current:
+        message = await slack.get_message(request.channel, request.message_ts)
+        current = messages.arrival_from_blocks((message or {}).get("blocks", []), request.target)
+        if current != request.arrival:
+            return Delivery(target=request.target, delivered_to="", dry_run=settings.dry_run, skipped="date changed")
+    text, blocks = messages.arrival_reminder(request.target, request.arrival, settings.owner_user_id, request.is_today)
+    return await deliver(slack, settings, request.target, text, blocks)

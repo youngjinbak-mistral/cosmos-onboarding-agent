@@ -27,7 +27,8 @@ def test_checklist_covers_required_onboarding_steps() -> None:
         "Alpha Dom Tower 6F",
         "Gravity Pangyo",
         "Task management",
-        "Team schedule",
+        "first on-site day",
+        "datepicker",
     ]:
         assert needle in body, needle
     assert f"<@{OWNER}>" in body
@@ -36,7 +37,7 @@ def test_checklist_covers_required_onboarding_steps() -> None:
 
 def test_messages_never_contain_client_contacts_or_phone_numbers() -> None:
     _, checklist = messages.onboarding_checklist("U123", OWNER)
-    _, reminder = messages.arrival_reminder("U123", "2026-12-07", "2027-04-30", OWNER)
+    _, reminder = messages.arrival_reminder("U123", "2026-12-07", OWNER)
     for payload in (_all_text(checklist), _all_text(reminder), messages.channel_welcome("U123")):
         assert "kakaobank.com" not in payload
         assert not re.search(r"\+?82[-\s]?\d", payload)
@@ -48,9 +49,9 @@ def test_knowledge_pack_has_no_client_emails() -> None:
     assert "@p.kakaobank.com" not in pack
 
 
-def test_reminder_mentions_dates() -> None:
-    text, _ = messages.arrival_reminder("U1", "2026-12-07", "2027-04-30", OWNER)
-    assert "2026-12-07 to 2027-04-30" in text
+def test_reminder_mentions_date() -> None:
+    assert "tomorrow (2026-12-07)" in messages.arrival_reminder("U1", "2026-12-07", OWNER)[0]
+    assert "today (2026-12-07)" in messages.arrival_reminder("U1", "2026-12-07", OWNER, is_today=True)[0]
 
 
 def test_clean_question_strips_mentions() -> None:

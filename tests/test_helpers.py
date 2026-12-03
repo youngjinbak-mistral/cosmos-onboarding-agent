@@ -1,66 +1,39 @@
 import datetime
 
-from worker.activities import _resolve_user, _title_name, tomorrow_kst
-from worker.notion_api import OnsiteStint, parse_stint
+from worker import messages
+from worker.activities import KST, plan_for, today_kst
+
+UTC = datetime.timezone.utc
 
 
-def test_tomorrow_kst_crosses_date_line() -> None:
-    now = datetime.datetime(2026, 12, 6, 16, 0, tzinfo=datetime.timezone.utc)
-    assert tomorrow_kst(now) == "2026-12-08"
-    now = datetime.datetime(2026, 12, 6, 9, 0, tzinfo=datetime.timezone.utc)
-    assert tomorrow_kst(now) == "2026-12-07"
+def test_today_kst_crosses_date_line() -> None:
+    assert today_kst(datetime.datetime(2026, 12, 6, 16, 0, tzinfo=UTC)) == datetime.date(2026, 12, 7)
+    assert today_kst(datetime.datetime(2026, 12, 6, 9, 0, tzinfo=UTC)) == datetime.date(2026, 12, 6)
 
 
-def test_title_name() -> None:
-    assert _title_name("Haijin on site") == "Haijin"
-    assert _title_name("Chloe on site (2)") == "Chloe"
-    assert _title_name("Yong Wen on-site") == "Yong Wen"
+def test_plan_schedules_day_before_at_18_kst() -> None:
+    now = datetime.datetime(2026, 12, 2, 3, 0, tzinfo=UTC)
+    status, remind_at = plan_for(datetime.date(2026, 12, 7), now)
+    assert status == "scheduled"
+    assert remind_at == datetime.datetime(2026, 12, 6, 18, 0, tzinfo=KST)
 
 
-def test_parse_stint() -> None:
-    page = {
-        "id": "p1",
-        "properties": {
-            "Name": {"type": "title", "title": [{"plain_text": "Haijin on site"}]},
-            "Date": {"type": "date", "date": {"start": "2026-12-07", "end": "2027-04-30"}},
-            "Team": {"type": "select", "select": {"name": "DS"}},
-            "Assign": {"type": "people", "people": [{"person": {"email": "a@mistral.ai"}}, {"name": "x"}]},
-        },
-    }
-    stint = parse_stint(page)
-    assert stint == OnsiteStint("p1", "Haijin on site", "DS", "2026-12-07", "2027-04-30", ["a@mistral.ai"])
-    assert parse_stint({"properties": {"Date": {"date": None}}}) is None
+def test_plan_immediate_when_reminder_time_passed() -> None:
+    now = datetime.datetime(2026, 12, 6, 10, 0, tzinfo=UTC)
+    assert plan_for(datetime.date(2026, 12, 7), now)[0] == "immediate"
+    assert plan_for(datetime.date(2026, 12, 6), now)[0] == "immediate"
 
 
-class FakeSlack:
-    def __init__(self, by_email: dict[str, str]) -> None:
-        self.by_email = by_email
-
-    async def lookup_by_email(self, email: str) -> str | None:
-        return self.by_email.get(email)
+def test_plan_rejects_past_and_far_dates() -> None:
+    now = datetime.datetime(2026, 12, 2, 3, 0, tzinfo=UTC)
+    assert plan_for(datetime.date(2026, 12, 1), now) == ("past", None)
+    assert plan_for(datetime.date(2027, 6, 1), now) == ("too_far", None)
 
 
-MEMBERS = [
-    {"id": "U1", "real_name": "Hai Jin Shin", "profile": {"display_name": "Haijin"}},
-    {"id": "U2", "real_name": "Yong Wen Chua", "profile": {"display_name": "yongwen"}},
-    {"id": "U3", "real_name": "Chloé Daems", "profile": {"display_name": ""}},
-]
-
-
-async def test_resolve_prefers_email() -> None:
-    stint = OnsiteStint("p", "Somebody on site", None, "2026-12-07", None, ["a@mistral.ai"])
-    assert await _resolve_user(FakeSlack({"a@mistral.ai": "U9"}), stint, MEMBERS) == "U9"
-
-
-async def test_resolve_falls_back_to_unique_name() -> None:
-    slack = FakeSlack({})
-    assert await _resolve_user(slack, OnsiteStint("p", "Haijin on site", None, "d", None, []), MEMBERS) == "U1"
-    assert await _resolve_user(slack, OnsiteStint("p", "Yong Wen on site", None, "d", None, []), MEMBERS) == "U2"
-    assert await _resolve_user(slack, OnsiteStint("p", "Kickoff", None, "d", None, []), MEMBERS) is None
-
-
-async def test_resolve_handles_accents_and_ambiguity() -> None:
-    slack = FakeSlack({})
-    assert await _resolve_user(slack, OnsiteStint("p", "Chloe on site (2)", None, "d", None, []), MEMBERS) == "U3"
-    twins = MEMBERS + [{"id": "U4", "real_name": "Haijin Kim", "profile": {}}]
-    assert await _resolve_user(slack, OnsiteStint("p", "Haijin on site", None, "d", None, []), twins) is None
+def test_arrival_block_roundtrip() -> None:
+    _, blocks = messages.onboarding_checklist("U1", "U0")
+    assert messages.arrival_from_blocks(blocks, "U1") is None
+    updated = messages.replace_arrival_block(blocks, messages.arrival_block("U1", "2026-12-07", "note"))
+    assert len(updated) == len(blocks)
+    assert messages.arrival_from_blocks(updated, "U1") == "2026-12-07"
+    assert messages.arrival_from_blocks(updated, "U2") is None

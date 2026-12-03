@@ -1,5 +1,7 @@
+import datetime
 import json
 import uuid
+from urllib.parse import quote
 from types import SimpleNamespace
 from typing import Any
 
@@ -9,8 +11,9 @@ import respx
 from temporalio.testing import WorkflowEnvironment
 
 from mistralai.workflows.testing import create_test_worker
-from worker import activities
-from worker.workflows.arrival_reminders import CosmosOnsiteArrivalReminders
+from worker import activities, messages
+from worker.activities import KST
+from worker.workflows.arrival_reminder import CosmosOnsiteArrivalReminder
 from worker.workflows.slack_events import CosmosOnsiteSlackEvents
 
 CHANNEL = "C0CM77F4HPT"
@@ -22,7 +25,8 @@ ACTIVITIES = [
     activities.send_onboarding_checklist,
     activities.draft_answer,
     activities.post_answer,
-    activities.send_arrival_reminders,
+    activities.plan_arrival,
+    activities.send_arrival_reminder,
 ]
 
 
@@ -32,9 +36,24 @@ def slack_request(event: dict[str, Any]) -> dict[str, Any]:
 
 
 class SlackMock:
-    def __init__(self, router: respx.MockRouter, bots: set[str] | None = None) -> None:
+    def __init__(self, router: respx.MockRouter, bots: set[str] | None = None, current_blocks: list | None = None) -> None:
         self.posts: list[dict[str, Any]] = []
+        self.updates: list[dict[str, Any]] = []
+        self.current_blocks = current_blocks
         bots = bots or set()
+
+        def update_message(request: httpx.Request) -> httpx.Response:
+            payload = json.loads(request.content)
+            self.updates.append(payload)
+            if self.current_blocks is None:
+                self.current_blocks = payload["blocks"]
+            return httpx.Response(200, json={"ok": True})
+
+        def history(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"ok": True, "messages": [{"blocks": self.current_blocks or []}]})
+
+        router.post("https://slack.com/api/chat.update").mock(side_effect=update_message)
+        router.get("https://slack.com/api/conversations.history").mock(side_effect=history)
 
         def post_message(request: httpx.Request) -> httpx.Response:
             payload = json.loads(request.content)
@@ -51,16 +70,10 @@ class SlackMock:
 
         router.post("https://slack.com/api/chat.postMessage").mock(side_effect=post_message)
         router.get("https://slack.com/api/users.info").mock(side_effect=user_info)
-        router.get("https://slack.com/api/users.lookupByEmail").mock(
-            return_value=httpx.Response(200, json={"ok": False, "error": "users_not_found"})
-        )
-        router.get("https://slack.com/api/conversations.members").mock(
-            return_value=httpx.Response(200, json={"ok": True, "members": ["U_HAI", OWNER], "response_metadata": {}})
-        )
 
 
 async def run(env: WorkflowEnvironment, workflow: str, arg: Any) -> dict[str, Any]:
-    async with create_test_worker(env, [CosmosOnsiteSlackEvents, CosmosOnsiteArrivalReminders], ACTIVITIES, task_queue=TASK_QUEUE):
+    async with create_test_worker(env, [CosmosOnsiteSlackEvents, CosmosOnsiteArrivalReminder], ACTIVITIES, task_queue=TASK_QUEUE):
         return await env.client.execute_workflow(workflow, arg, id=str(uuid.uuid4()), task_queue=TASK_QUEUE)
 
 
@@ -151,29 +164,69 @@ async def test_mention_from_bot_is_ignored(temporal_env, slack_router, monkeypat
     assert slack.posts == [] and fake.calls == []
 
 
-def notion_page(title: str, start: str, emails: list[str]) -> dict[str, Any]:
-    return {
-        "id": title,
-        "properties": {
-            "Name": {"type": "title", "title": [{"plain_text": title}]},
-            "Date": {"type": "date", "date": {"start": start, "end": "2027-04-30"}},
-            "Team": {"type": "select", "select": None},
-            "Assign": {"type": "people", "people": [{"person": {"email": e}} for e in emails]},
-        },
+def block_action(clicker: str, target: str, date: str, blocks: list | None = None) -> dict[str, Any]:
+    body = {
+        "type": "block_actions",
+        "user": {"id": clicker},
+        "container": {"type": "message", "channel_id": "D_DM", "message_ts": "171.5"},
+        "message": {"type": "message", "ts": "171.5", "blocks": blocks or []},
+        "actions": [
+            {
+                "type": "datepicker",
+                "action_id": "cosmos_arrival_date",
+                "block_id": f"cosmos_arrival:{target}",
+                "selected_date": date,
+            }
+        ],
     }
+    raw = "payload=" + quote(json.dumps(body))
+    return {"method": "POST", "headers": {"content-type": "application/x-www-form-urlencoded"}, "body": None, "raw_body": raw}
 
 
-async def test_arrival_reminders_dry_run(temporal_env, slack_router) -> None:
+def in_days(days: int) -> str:
+    return (datetime.datetime.now(KST).date() + datetime.timedelta(days=days)).isoformat()
+
+
+async def test_pick_date_dry_run_sleeps_then_reminds_owner(temporal_env, slack_router) -> None:
+    _, checklist = messages.onboarding_checklist("U_NEW", OWNER)
     slack = SlackMock(slack_router)
-    slack_router.post("https://api.notion.com/v1/databases/41a6ba59a7fe808aafcfdc56de272d21/query").mock(
-        return_value=httpx.Response(
-            200,
-            json={"results": [notion_page("Haijin on site", "2026-12-07", []), notion_page("Mystery on site", "2026-12-07", [])]},
-        )
-    )
-    result = await run(temporal_env, "cosmos-onsite-arrival-reminders", {"day": "2026-12-07"})
-    assert result["day"] == "2026-12-07"
-    assert [r["target"] for r in result["reminded"]] == ["U_HAI"]
-    assert result["unresolved"] == ["Mystery on site"]
-    assert all(p["channel"] == OWNER for p in slack.posts)
-    assert "<@U_HAI> (DM)" in slack.posts[0]["text"]
+    arrival = in_days(10)
+    result = await run(temporal_env, "cosmos-onsite-arrival-reminder", block_action(OWNER, "U_NEW", arrival, checklist))
+    assert result["plan"]["status"] == "scheduled"
+    assert messages.arrival_from_blocks(slack.updates[0]["blocks"], "U_NEW") == arrival
+    assert len(slack.updates[0]["blocks"]) == len(checklist)
+    assert result["reminder"]["delivered_to"] == OWNER and result["reminder"]["target"] == "U_NEW"
+    assert "<@U_NEW> (DM)" in slack.posts[0]["text"]
+
+
+async def test_changed_date_skips_old_reminder(temporal_env, slack_router) -> None:
+    newer = [messages.arrival_block("U_NEW", in_days(20))]
+    slack = SlackMock(slack_router, current_blocks=newer)
+    result = await run(temporal_env, "cosmos-onsite-arrival-reminder", block_action("U_NEW", "U_NEW", in_days(10)))
+    assert result["reminder"]["skipped"] == "date changed"
+    assert slack.posts == []
+
+
+async def test_tomorrow_reminds_immediately_live(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    slack = SlackMock(slack_router)
+    result = await run(temporal_env, "cosmos-onsite-arrival-reminder", block_action("U_NEW", "U_NEW", in_days(0)))
+    assert result["plan"]["status"] == "immediate"
+    assert slack.posts[0]["channel"] == "U_NEW"
+    assert "today" in slack.posts[0]["text"]
+
+
+async def test_other_user_cannot_set_someone_elses_date(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    slack = SlackMock(slack_router)
+    result = await run(temporal_env, "cosmos-onsite-arrival-reminder", block_action("U_OTHER", "U_NEW", in_days(5)))
+    assert result["plan"]["status"] == "ignored"
+    assert slack.updates == [] and slack.posts == []
+
+
+async def test_past_date_is_refused(temporal_env, slack_router) -> None:
+    slack = SlackMock(slack_router)
+    result = await run(temporal_env, "cosmos-onsite-arrival-reminder", block_action("U_NEW", "U_NEW", in_days(-3)))
+    assert result["plan"]["status"] == "past"
+    assert "already passed" in json.dumps(slack.updates[0]["blocks"])
+    assert slack.posts == []

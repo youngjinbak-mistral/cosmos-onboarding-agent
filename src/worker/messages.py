@@ -22,6 +22,41 @@ def channel_welcome(user_id: str) -> str:
     )
 
 
+ARRIVAL_ACTION_ID = "cosmos_arrival_date"
+ARRIVAL_BLOCK_PREFIX = "cosmos_arrival:"
+
+
+def arrival_block(user_id: str, arrival: str | None = None, note: str | None = None) -> dict[str, Any]:
+    if arrival:
+        text = f"*6. Your first on-site day:* {arrival} :white_check_mark:\n{note or ''}".rstrip()
+    else:
+        text = "*6. When is your first on-site day?* Pick the date and I'll DM you a reminder the evening before (18:00 KST)."
+    picker: dict[str, Any] = {
+        "type": "datepicker",
+        "action_id": ARRIVAL_ACTION_ID,
+        "placeholder": {"type": "plain_text", "text": "First on-site day"},
+    }
+    if arrival:
+        picker["initial_date"] = arrival
+    return {
+        "type": "section",
+        "block_id": f"{ARRIVAL_BLOCK_PREFIX}{user_id}",
+        "text": {"type": "mrkdwn", "text": text},
+        "accessory": picker,
+    }
+
+
+def arrival_from_blocks(blocks: list[dict[str, Any]], user_id: str) -> str | None:
+    for block in blocks:
+        if block.get("block_id") == f"{ARRIVAL_BLOCK_PREFIX}{user_id}":
+            return (block.get("accessory") or {}).get("initial_date")
+    return None
+
+
+def replace_arrival_block(blocks: list[dict[str, Any]], new_block: dict[str, Any]) -> list[dict[str, Any]]:
+    return [new_block if b.get("block_id") == new_block["block_id"] else b for b in blocks]
+
+
 def onboarding_checklist(user_id: str, owner_id: str) -> tuple[str, list[dict[str, Any]]]:
     text = f"Hi <@{user_id}>, here is your Cosmos (KakaoBank) on-site checklist."
     blocks = [
@@ -64,22 +99,16 @@ def onboarding_checklist(user_id: str, owner_id: str) -> tuple[str, list[dict[st
             f"• <{NOTION_KAKAOBANK}|KakaoBank program page> (read \"Practical Information\")\n"
             f"• <{NOTION_TASKS}|Task management>: check and confirm your tasks and schedule"
         ),
-        _section(
-            "*6. Reminder*\n"
-            "I'll DM you the day before your on-site start date listed in the Cosmos *Team schedule* in Notion. "
-            f"Not listed yet? Ask <@{owner_id}> to add you."
-        ),
+        arrival_block(user_id),
     ]
     return text, blocks
 
 
-def arrival_reminder(user_id: str, start: str, end: str | None, owner_id: str) -> tuple[str, list[dict[str, Any]]]:
-    period = f"{start} to {end}" if end else start
-    text = f"Reminder: your Cosmos on-site stint starts tomorrow ({period})."
+def arrival_reminder(user_id: str, arrival: str, owner_id: str, is_today: bool = False) -> tuple[str, list[dict[str, Any]]]:
+    when = "today" if is_today else "tomorrow"
+    text = f"Reminder: your first Cosmos on-site day is {when} ({arrival})."
     blocks = [
-        _section(
-            f"Hi <@{user_id}> :airplane: Your Cosmos on-site stint starts *tomorrow* ({period}). Quick check for day 1:"
-        ),
+        _section(f"Hi <@{user_id}> :airplane: Your first Cosmos on-site day is *{when}* ({arrival}). Quick check for day 1:"),
         _section(
             f"• Mistral laptop registered with KKB? If you have not told <@{owner_id}> yet, do it *today*.\n"
             "• Service desk first: get your Mistral laptop sealed.\n"
@@ -92,11 +121,12 @@ def arrival_reminder(user_id: str, start: str, end: str | None, owner_id: str) -
     return text, blocks
 
 
-def owner_unresolved_stint(title: str, start: str) -> str:
-    return (
-        f"Arrival reminder skipped: I could not find the Slack user for \"{title}\" (starts {start}) in the Team schedule. "
-        "Add the person in the Assign column, or remind them yourself."
-    )
+def arrival_note(remind_on: str | None, status: str) -> str:
+    if status == "scheduled":
+        return f"I'll remind you on {remind_on} at 18:00 KST. You can change the date here anytime."
+    if status == "immediate":
+        return "That's very soon, so I've just sent you the day-1 reminder. You can change the date here anytime."
+    return "That date has already passed. Pick your next on-site day if you have one."
 
 
 def dry_run_wrapper(target: str, text: str) -> str:

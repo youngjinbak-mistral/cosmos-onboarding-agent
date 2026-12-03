@@ -13,8 +13,8 @@ oauth_config:
       - chat:write
       - channels:read
       - groups:read
+      - im:history
       - users:read
-      - users:read.email
 settings:
   event_subscriptions:
     request_url: REPLACE_WITH_STUDIO_WEBHOOK_INGEST_URL

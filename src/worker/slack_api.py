@@ -48,26 +48,18 @@ class SlackClient:
         data = await self._call("chat.postMessage", payload)
         return str(data.get("ts", ""))
 
+    async def update_message(self, channel: str, ts: str, text: str, blocks: list[dict[str, Any]]) -> None:
+        await self._call("chat.update", {"channel": channel, "ts": ts, "text": text, "blocks": blocks})
+
+    async def get_message(self, channel: str, ts: str) -> dict[str, Any] | None:
+        data = await self._call(
+            "conversations.history",
+            {"channel": channel, "latest": ts, "oldest": ts, "inclusive": "true", "limit": 1},
+            use_get=True,
+        )
+        messages = data.get("messages", [])
+        return messages[0] if messages else None
+
     async def user_info(self, user_id: str) -> dict[str, Any]:
         data = await self._call("users.info", {"user": user_id}, use_get=True)
         return data.get("user", {})
-
-    async def lookup_by_email(self, email: str) -> str | None:
-        try:
-            data = await self._call("users.lookupByEmail", {"email": email}, use_get=True)
-        except SlackError:
-            return None
-        return data.get("user", {}).get("id")
-
-    async def channel_members(self, channel: str) -> list[str]:
-        members: list[str] = []
-        cursor = ""
-        while True:
-            params: dict[str, Any] = {"channel": channel, "limit": 200}
-            if cursor:
-                params["cursor"] = cursor
-            data = await self._call("conversations.members", params, use_get=True)
-            members.extend(data.get("members", []))
-            cursor = data.get("response_metadata", {}).get("next_cursor", "")
-            if not cursor:
-                return members
