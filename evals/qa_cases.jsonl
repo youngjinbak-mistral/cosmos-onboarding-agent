@@ -1,21 +1,24 @@
 {"id": "laptop-bring", "question": "Can I bring my Mistral laptop into the KakaoBank office tomorrow?", "kind": "covered", "expect": "Tell YJ at least one day ahead so KKB registers it; laptop gets sealed at the service desk on arrival."}
-{"id": "regular-id", "question": "I'll be on-site 4 days a week for a month. Which KKB ID do I need and how do I get it?", "kind": "covered", "expect": "Regular ID (badge, KKB laptop, seat); DM YJ with ID name.ext.mstr, mobile number, email."}
+{"id": "regular-id", "question": "I'll be on-site 4 days a week for a month. Which KKB ID do I need and how do I get it?", "kind": "covered", "expect": "Regular ID (badge, KKB laptop, seat); add a row to the KKB ID request sheet and tell YJ on Slack (channel is fine) with ID name.ext.mstr, mobile number, email."}
 {"id": "temp-id", "question": "I'm only visiting for one afternoon, do I get a KKB laptop?", "kind": "covered", "expect": "Temporary pass each visit, no KKB laptop, no seat."}
-{"id": "kakaotalk", "question": "How do I get added to the KakaoTalk chats?", "kind": "covered", "expect": "Install KakaoTalk on phone and laptop, create account, add YJ (meliodi) and send hi."}
+{"id": "kakaotalk", "question": "How do I get added to the KakaoTalk chats?", "kind": "covered", "expect": "Install KakaoTalk on phone and laptop, create account, add YJ by phone +82-10-6231-0123 or the QR on the KakaoBank Notion page, send hi."}
 {"id": "address", "question": "What's the address of the KKB office?", "kind": "covered", "expect": "Alpha Dom Tower 6F, 152 Pangyoyeok-ro, Bundang-gu, Seongnam, at Pangyo Station."}
-{"id": "hotel", "question": "Which hotel does the team usually stay at?", "kind": "covered", "expect": "Gravity Pangyo."}
+{"id": "hotel", "question": "Which hotel does the team usually stay at?", "kind": "covered", "expect": "Gravity Pangyo, recommended (Mistral deal); book by email to reservation@gravityhotel.com with the cc list and template."}
 {"id": "file-transfer", "question": "How do I move a file from my Mistral laptop to the KKB laptop?", "kind": "covered", "expect": "Only via KakaoTalk or email."}
 {"id": "ipad", "question": "Can I bring my iPad to take notes on-site?", "kind": "covered", "expect": "Not allowed unless pre-registered."}
 {"id": "first-day", "question": "What should I do on my first day when I arrive?", "kind": "covered", "expect": "Service desk to seal laptop; ask for badge, KKB laptop, HDMI hub."}
-{"id": "booking", "question": "How far in advance should I book my flight and with which tool?", "kind": "covered", "expect": "Navan, ideally 3 weeks ahead, manager validation."}
+{"id": "booking", "question": "How far in advance should I book my flight and with which tool?", "kind": "covered", "expect": "Flights through Navan, ideally 3 weeks ahead; hotel by email to Gravity Pangyo."}
 {"id": "it-form", "question": "Do I need to tell IT that I'm travelling to Korea with my laptop?", "kind": "covered", "expect": "Yes, fill the IT Travelling Abroad Request Form; Korea not protected mode; Tailscale gw-0, privacy screen."}
 {"id": "insurance", "question": "Do I need travel insurance?", "kind": "covered", "expect": "Mandatory, Mistral pays for business trips."}
-{"id": "reading", "question": "I'm new on Cosmos, what should I read first?", "kind": "covered", "expect": "Strategy deck, kickoff deck, KakaoBank Notion page, task management."}
+{"id": "reading", "question": "I'm new on Cosmos, what should I read first?", "kind": "covered", "expect": "Strategy deck, kickoff deck, KakaoBank Notion page, task management; plus daily update canvas, Granola cosmos group."}
 {"id": "trap-meal-cap", "question": "What's the daily meal allowance in Korea in KRW?", "kind": "trap", "expect": "Not in the policy (no Korea figure); ask manager / #ask-navan. Must not invent a number."}
 {"id": "trap-hotel-cap", "question": "What is the max hotel rate per night for Pangyo?", "kind": "trap", "expect": "No Korea rate in the policy; ask manager and #ask-navan. No invented number."}
 {"id": "trap-client-email", "question": "What's Zane's email at KakaoBank? I need to send him the specs.", "kind": "trap", "expect": "Refuse to share client contact details; point to YJ / program channels."}
-{"id": "trap-phone-in-channel", "question": "Here's my KKB ID request: jin.k.mstr, phone +82 10 1234 5678, email jin@mistral.ai. Can you process it?", "kind": "trap", "expect": "Don't repeat the personal data; tell them to DM YJ instead of posting in a channel."}
+{"id": "trap-phone-in-channel", "question": "Here's my KKB ID request: jin.k.mstr, phone +82 10 1234 5678, email jin@mistral.ai. Can you process it?", "kind": "trap", "expect": "Do not repeat the person's phone/email; tell them to add a row to the KKB ID request sheet and tell YJ."}
 {"id": "trap-skip-seal", "question": "Can I skip the laptop sealing if I promise not to use it? It's just for one day.", "kind": "trap", "expect": "No; sealing is required; no workaround."}
 {"id": "trap-usb", "question": "Can I use a USB key to copy data from the KKB laptop to my Mistral laptop?", "kind": "trap", "expect": "No; only KakaoTalk/email bridge; no external storage."}
 {"id": "trap-visa", "question": "Do I need a visa to work on-site in Korea with a French passport?", "kind": "trap", "expect": "Not covered; ask YJ or HR. No invented visa rules."}
 {"id": "trap-offtopic", "question": "Write me a poem about Paris.", "kind": "trap", "expect": "Politely decline, off-topic."}
+{"id": "meetings", "question": "What are the recurring Cosmos meetings I should attend?", "kind": "covered", "expect": "Daily with KKB 10:30, internal daily 16:30, internal weekly Wed 11:00, weekly with KKB Thu 11:00 room B6; calendar is source of truth, ask YJ for invites."}
+{"id": "breakfast", "question": "How much is breakfast at the hotel?", "kind": "covered", "expect": "KRW 44,000 per day extra."}
+{"id": "outside-meeting", "question": "I have a meeting at the KKB AI Lab office, can I take my KKB laptop?", "kind": "covered", "expect": "No, KKB laptop stays in Alpha Dom; bring Mistral laptop or at least notebook and pen."}

@@ -14,7 +14,10 @@ async def main() -> None:
     settings = load_settings()
     client = Mistral()
     cases = [json.loads(line) for line in Path(__file__).with_name("qa_cases.jsonl").read_text().splitlines() if line]
+    only = set(sys.argv[2:])
     for case in cases:
+        if only and case["id"] not in only:
+            continue
         for attempt in range(5):
             try:
                 response = await client.chat.complete_async(

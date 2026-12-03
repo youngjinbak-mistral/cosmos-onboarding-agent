@@ -9,6 +9,10 @@ IT_TRAVEL = "https://app.notion.com/p/28d6ba59a7fe802195a0ea10fc49bad0"
 KAKAOTALK_PC = "https://www.kakaocorp.com/page/service/all"
 SITE_MAP = "https://place.map.kakao.com/672363218"
 HOTEL_MAP = "https://kko.to/eVP3zDt2Uk"
+ID_SHEET = "https://docs.google.com/spreadsheets/d/1UXrO6VhyIs6-V5H5I3yBWDwNBrplanD9xy-BA7FIa8Y/edit?usp=sharing"
+DAILY_CANVAS = "https://mistral.enterprise.slack.com/docs/T059QLQ1K2P/F0CK00YMR8T"
+STAN_USER_ID = "U0A9JFY83D0"
+YJ_KAKAO_PHONE = "+82-10-6231-0123"
 
 
 def _section(text: str) -> dict[str, Any]:
@@ -62,34 +66,46 @@ def onboarding_checklist(user_id: str, owner_id: str) -> tuple[str, list[dict[st
     blocks = [
         _section(
             f"Hi <@{user_id}> :wave: Welcome to *Cosmos*, our KakaoBank (KKB) program. "
-            f"Here is what to do before and on your first day on-site. Questions: mention me in #onsite-cosmos or ask <@{owner_id}>."
+            "Here is what to do before and on your first day on-site. Questions: mention me in #onsite-cosmos, "
+            f"or ask <@{owner_id}>, your work stream team members or <@{STAN_USER_ID}>."
         ),
         {"type": "divider"},
         _section(
             "*1. Before you travel*\n"
-            "• Agree your on-site dates with your manager, then book through *Navan* (ideally 3 weeks ahead). "
-            f"Long stays must stay within Navan limits, and the policy has no Korea rate: check with your manager and #ask-navan. <{EXPENSE_POLICY}|Expenses & Travel policy>\n"
+            "• Agree your on-site dates with your manager, then book flights through *Navan* (ideally 3 weeks ahead). "
+            f"<{EXPENSE_POLICY}|Expenses & Travel policy>\n"
+            "• Hotel: *Gravity Pangyo* (not mandatory, but strongly recommended: Mistral has a deal). Book it *by email*, not Navan: "
+            "to `reservation@gravityhotel.com`, cc HR ops, your work stream members, "
+            f"<@{owner_id}> and `april.seo@gravityhotel.com`. Subject `Mistral booking request on yymmdd - yymmdd`; "
+            "give your name, stay period, breakfast Y/N (KRW 44,000 extra per day) and any special request. "
+            f"<{HOTEL_MAP}|Kakao Map>\n"
             f"• Fill the *IT - Travelling Abroad Request Form* and take travel insurance (Mistral pays for business trips). <{IT_TRAVEL}|IT - Travelling from abroad>\n"
             "• Keep Tailscale on (gw-0) and use a privacy screen."
         ),
         _section(
             "*2. KKB access (at least 1 day before)*\n"
-            "• Staying more than 1 week and more than 3 days a week? Ask for a *Regular KKB ID* (badge + KKB laptop + seat). Otherwise you get a temporary pass each visit.\n"
-            f"• For a Regular ID, *DM <@{owner_id}>* (not in a channel): your ID (`name.ext.mstr`, keep it short), mobile number and email.\n"
-            f"• Bringing your Mistral laptop? Tell <@{owner_id}> at least 1 day ahead so KKB can register it."
+            "• Staying more than 1 week and more than 3 days a week, or need direct access to the KKB network? Get a *Regular KKB ID* "
+            "(badge + KKB laptop + seat). Otherwise you get a temporary pass each visit.\n"
+            f"• Either way: add your row to the <{ID_SHEET}|KKB ID request sheet> and tell <@{owner_id}> on Slack (here in the channel is fine). "
+            "For a Regular ID, include your ID (`name.ext.mstr`, keep it short), mobile number and email.\n"
+            f"• Bringing your Mistral laptop? Request it with <@{owner_id}> *at least 1 day before*, or you can't bring it in."
         ),
         _section(
             "*3. KakaoTalk (mandatory)*\n"
             f"• Install KakaoTalk on your phone and Mistral laptop (<{KAKAOTALK_PC}|PC version>), and create an account.\n"
-            "• Add YJ on KakaoTalk (ID `meliodi`) and send \"hi\" to be added to the chats.\n"
+            f"• Add YJ on KakaoTalk by phone number ({YJ_KAKAO_PHONE}) or with the QR code on the <{NOTION_KAKAOBANK}|KakaoBank Notion page>, "
+            "and send \"hi\" to be added to the chats.\n"
             "• KakaoTalk and email are the only bridge between your Mistral laptop and the KKB laptop."
         ),
         _section(
             "*4. Day 1 on-site*\n"
             f"• KKB office: Alpha Dom Tower 6F, 152 Pangyoyeok-ro (right at Pangyo Station). <{SITE_MAP}|Kakao Map>\n"
-            f"• Team hotel: Gravity Pangyo. <{HOTEL_MAP}|Kakao Map>\n"
             "• Go to the *service desk*: your Mistral laptop gets *sealed* for the visit. Other gadgets (iPad...) need pre-registration.\n"
-            "• Ask for your *access badge*, your *KKB laptop* (it never leaves the office) and an *HDMI hub* if needed.\n"
+            "• Ask for your *access badge*, your *KKB laptop* and an *HDMI hub* if needed. Client-side materials and sites are on the KKB laptop.\n"
+            "• The KKB laptop stays in the Alpha Dom office (separate from the KKB main and AI Lab offices). For meetings elsewhere, "
+            "bring your Mistral laptop, or at least a good notebook and a pen.\n"
+            "• Meetings (KST): daily sync with KKB 10:30, internal daily 16:30, internal weekly Wed 11:00, "
+            f"weekly with KKB Thu 11:00 (6F, room B6). Ask <@{owner_id}> to add you to the invites.\n"
             "• Use Kakao Map or Naver Map and Kakao Taxi (Google Maps walking directions are limited in Korea)."
         ),
         _section(
@@ -97,7 +113,9 @@ def onboarding_checklist(user_id: str, owner_id: str) -> tuple[str, list[dict[st
             f"• <{DECK_STRATEGY}|KakaoBank - strategy & the role of AI (internal deck)>\n"
             f"• <{DECK_KICKOFF}|Program kickoff deck (11/24)>\n"
             f"• <{NOTION_KAKAOBANK}|KakaoBank program page> (read \"Practical Information\")\n"
-            f"• <{NOTION_TASKS}|Task management>: check and confirm your tasks and schedule"
+            f"• <{NOTION_TASKS}|Task management>: check and confirm your tasks and schedule\n"
+            f"• <{DAILY_CANVAS}|Daily update canvas>: follow the daily progress\n"
+            "• Join the *cosmos* group on Granola and store all your Cosmos meeting notes there"
         ),
         arrival_block(user_id),
     ]
@@ -113,8 +131,8 @@ def arrival_reminder(user_id: str, arrival: str, owner_id: str, is_today: bool =
             f"• Mistral laptop registered with KKB? If you have not told <@{owner_id}> yet, do it *today*.\n"
             "• Service desk first: get your Mistral laptop sealed.\n"
             "• Ask for your access badge, KKB laptop and an HDMI hub if needed.\n"
-            "• KakaoTalk installed and YJ (`meliodi`) added.\n"
-            "• Address: Alpha Dom Tower 6F, 152 Pangyoyeok-ro, Pangyo Station. Daily sync around 10:30 KST.\n"
+            "• KakaoTalk installed and YJ added.\n"
+            "• Address: Alpha Dom Tower 6F, 152 Pangyoyeok-ro, Pangyo Station. Daily sync with KKB at 10:30 KST.\n"
             "• Keep receipts for Navan."
         ),
     ]

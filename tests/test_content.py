@@ -1,5 +1,4 @@
 import json
-import re
 
 from worker import messages, qa
 
@@ -18,9 +17,16 @@ def test_checklist_covers_required_onboarding_steps() -> None:
         "Travelling Abroad Request Form",
         "Regular KKB ID",
         "name.ext.mstr",
-        "at least 1 day ahead",
+        "at least 1 day before",
         "KakaoTalk",
-        "meliodi",
+        "+82-10-6231-0123",
+        "KKB ID request sheet",
+        "reservation@gravityhotel.com",
+        "KRW 44,000",
+        "Granola",
+        "Daily update canvas",
+        "room B6",
+        "U0A9JFY83D0",
         "service desk",
         "sealed",
         "HDMI hub",
@@ -35,12 +41,12 @@ def test_checklist_covers_required_onboarding_steps() -> None:
     assert "<@U123>" in text
 
 
-def test_messages_never_contain_client_contacts_or_phone_numbers() -> None:
+def test_messages_never_contain_client_contacts() -> None:
     _, checklist = messages.onboarding_checklist("U123", OWNER)
     _, reminder = messages.arrival_reminder("U123", "2026-12-07", OWNER)
     for payload in (_all_text(checklist), _all_text(reminder), messages.channel_welcome("U123")):
         assert "kakaobank.com" not in payload
-        assert not re.search(r"\+?82[-\s]?\d", payload)
+        assert "meliodi" not in payload
 
 
 def test_knowledge_pack_has_no_client_emails() -> None:
@@ -95,3 +101,9 @@ def test_parse_answer_links_yj_to_owner() -> None:
 def test_format_reply_splits_inline_bullets() -> None:
     answer = qa.QaAnswer(answer="• Use KakaoTalk or email. • Nothing else.", sources=[])
     assert qa.format_reply(answer) == "• Use KakaoTalk or email.\n• Nothing else."
+
+
+def test_parse_answer_links_stan_but_not_full_name() -> None:
+    raw = json.dumps({"answer": "Ask Stan or @Stan. Stan (Stanislas Pesic) helps.", "sources": [], "covered": True})
+    text = qa.parse_answer(raw, OWNER).answer
+    assert text == "Ask <@U0A9JFY83D0> or <@U0A9JFY83D0>. Stan (Stanislas Pesic) helps."
