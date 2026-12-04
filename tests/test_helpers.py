@@ -37,3 +37,12 @@ def test_arrival_block_roundtrip() -> None:
     assert len(updated) == len(blocks)
     assert messages.arrival_from_blocks(updated, "U1") == "2026-12-07"
     assert messages.arrival_from_blocks(updated, "U2") is None
+
+
+def test_live_by_default(monkeypatch) -> None:
+    from worker.config import load_settings
+
+    monkeypatch.delenv("COSMOS_DRY_RUN", raising=False)
+    assert load_settings().dry_run is False
+    monkeypatch.setenv("COSMOS_DRY_RUN", "true")
+    assert load_settings().dry_run is True

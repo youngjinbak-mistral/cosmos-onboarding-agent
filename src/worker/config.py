@@ -25,7 +25,7 @@ def load_settings() -> Settings:
         slack_bot_token=os.environ.get("COSMOS_SLACK_BOT_TOKEN", ""),
         channel_id=os.environ.get("COSMOS_CHANNEL_ID", "C0CM77F4HPT"),
         owner_user_id=owner,
-        dry_run=_flag("COSMOS_DRY_RUN", True),
+        dry_run=_flag("COSMOS_DRY_RUN", False),
         dry_run_user_id=os.environ.get("COSMOS_DRY_RUN_USER_ID", owner),
         qa_model=os.environ.get("COSMOS_QA_MODEL", "mistral-medium-latest"),
     )
