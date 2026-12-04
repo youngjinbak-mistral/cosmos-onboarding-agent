@@ -38,18 +38,44 @@ class SlackClient:
         return data
 
     async def post_message(
-        self, channel: str, text: str, blocks: list[dict[str, Any]] | None = None, thread_ts: str | None = None
+        self,
+        channel: str,
+        text: str,
+        blocks: list[dict[str, Any]] | None = None,
+        thread_ts: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> str:
         payload: dict[str, Any] = {"channel": channel, "text": text, "unfurl_links": False}
         if blocks:
             payload["blocks"] = blocks
         if thread_ts:
             payload["thread_ts"] = thread_ts
+        if metadata:
+            payload["metadata"] = metadata
         data = await self._call("chat.postMessage", payload)
         return str(data.get("ts", ""))
 
-    async def update_message(self, channel: str, ts: str, text: str, blocks: list[dict[str, Any]]) -> None:
-        await self._call("chat.update", {"channel": channel, "ts": ts, "text": text, "blocks": blocks})
+    async def update_message(
+        self,
+        channel: str,
+        ts: str,
+        text: str,
+        blocks: list[dict[str, Any]],
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        payload: dict[str, Any] = {"channel": channel, "ts": ts, "text": text, "blocks": blocks}
+        if metadata:
+            payload["metadata"] = metadata
+        await self._call("chat.update", payload)
+
+    async def thread_parent(self, channel: str, thread_ts: str) -> dict[str, Any] | None:
+        data = await self._call(
+            "conversations.replies",
+            {"channel": channel, "ts": thread_ts, "limit": 1, "include_all_metadata": "true"},
+            use_get=True,
+        )
+        messages = data.get("messages", [])
+        return messages[0] if messages else None
 
     async def get_message(self, channel: str, ts: str) -> dict[str, Any] | None:
         data = await self._call(

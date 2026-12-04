@@ -2,14 +2,15 @@ import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 from pydantic import BaseModel, Field
 
 import mistralai.workflows as workflows
 from mistralai.workflows.client import get_mistral_client
 
-from worker import messages, qa
+from worker import knowledge_store, messages, qa
 from worker.config import Settings, load_settings
-from worker.slack_api import SlackClient
+from worker.slack_api import SlackClient, SlackError
 
 KST = ZoneInfo("Asia/Seoul")
 
@@ -34,6 +35,8 @@ class DraftAnswer(BaseModel):
     reply: str
     covered: bool
     sources: list[str] = Field(default_factory=list)
+    needs_owner: bool = False
+    question: str = ""
 
 
 class ReplyInput(BaseModel):
@@ -99,19 +102,140 @@ async def draft_answer(question: QuestionInput) -> DraftAnswer:
             reply="Hi! Ask me anything about Cosmos on-site work: KKB badge and laptops, KakaoTalk, location, hotel, travel and expenses.",
             covered=True,
         )
+    knowledge = await knowledge_store.load_knowledge(knowledge_source(settings))
     client = get_mistral_client()
     response = await client.chat.complete_async(
         model=settings.qa_model,
         temperature=0.1,
         response_format={"type": "json_object"},
         messages=[
-            {"role": "system", "content": qa.system_prompt()},
+            {"role": "system", "content": qa.system_prompt(knowledge)},
             {"role": "user", "content": text},
         ],
     )
     raw = response.choices[0].message.content if response.choices else ""
     answer = qa.parse_answer(raw if isinstance(raw, str) else "", settings.owner_user_id)
-    return DraftAnswer(reply=qa.format_reply(answer), covered=answer.covered, sources=answer.sources)
+    return DraftAnswer(
+        reply=qa.format_reply(answer, knowledge),
+        covered=answer.covered,
+        sources=answer.sources,
+        needs_owner=answer.needs_owner,
+        question=text,
+    )
+
+
+class EscalateInput(BaseModel):
+    channel: str
+    thread_ts: str
+    asker: str
+    question: str
+    draft: str = ""
+
+
+@workflows.activity(retry_policy_max_attempts=3)
+async def escalate_question(request: EscalateInput) -> Delivery:
+    settings, slack = _settings_and_slack()
+    if request.channel != settings.channel_id:
+        return Delivery(target=request.channel, delivered_to="", dry_run=settings.dry_run, skipped="other channel")
+    await deliver(
+        slack,
+        settings,
+        request.channel,
+        messages.unknown_question_reply(request.asker, settings.owner_user_id, request.draft),
+        thread_ts=request.thread_ts,
+        target_label=f"<#{request.channel}> (thread reply)",
+    )
+    text, blocks = messages.pending_question_dm(request.asker, request.channel, request.question)
+    metadata = messages.pending_metadata(request.channel, request.thread_ts, request.asker, request.question)
+    ts = await slack.post_message(settings.owner_user_id, text, blocks=blocks, metadata=metadata)
+    return Delivery(target=settings.owner_user_id, delivered_to=settings.owner_user_id, dry_run=settings.dry_run, ts=ts)
+
+
+class OwnerReply(BaseModel):
+    dm_channel: str
+    thread_ts: str
+    user: str
+    text: str
+
+
+class OwnerReplyResult(BaseModel):
+    status: str
+    commit_url: str | None = None
+    error: str | None = None
+
+
+@workflows.activity(retry_policy_max_attempts=2)
+async def handle_owner_reply(reply: OwnerReply) -> OwnerReplyResult:
+    settings, slack = _settings_and_slack()
+    if reply.user != settings.owner_user_id:
+        return OwnerReplyResult(status="ignored: not the owner")
+    parent = await slack.thread_parent(reply.dm_channel, reply.thread_ts)
+    metadata = (parent or {}).get("metadata") or {}
+    if metadata.get("event_type") != messages.PENDING_EVENT_TYPE:
+        return OwnerReplyResult(status="ignored: not a pending question")
+    payload = metadata.get("event_payload") or {}
+    if payload.get("status") != "open":
+        await slack.post_message(
+            reply.dm_channel,
+            "This question is already closed. To change the answer, edit the onboarding pack on GitHub.",
+            thread_ts=reply.thread_ts,
+        )
+        return OwnerReplyResult(status="ignored: already closed")
+    answer = reply.text.strip()
+    if not answer:
+        return OwnerReplyResult(status="ignored: empty")
+    question = str(payload.get("question", ""))
+    channel = str(payload.get("channel", ""))
+    asker = str(payload.get("asker", ""))
+    blocks = parent.get("blocks", []) if parent else []
+    if answer.lower().strip(" .!") in messages.SKIP_WORDS:
+        await slack.update_message(
+            reply.dm_channel,
+            reply.thread_ts,
+            "Question skipped",
+            messages.pending_status_blocks(blocks, ":no_entry_sign: Skipped."),
+            metadata=messages.pending_metadata(channel, str(payload.get("thread_ts", "")), asker, question, "skipped"),
+        )
+        return OwnerReplyResult(status="skipped")
+    original_thread = str(payload.get("thread_ts", ""))
+    await slack.update_message(
+        reply.dm_channel,
+        reply.thread_ts,
+        "Question answered",
+        messages.pending_status_blocks(blocks, ":white_check_mark: Answered."),
+        metadata=messages.pending_metadata(channel, original_thread, asker, question, "answered"),
+    )
+    commit_url: str | None = None
+    errors: list[str] = []
+    try:
+        commit_url = await knowledge_store.commit_learned_answer(
+            knowledge_source(settings), question, answer, today_kst()
+        )
+    except (knowledge_store.KnowledgeStoreError, httpx.HTTPError) as exc:
+        errors.append(f"onboarding pack: {exc}")
+    try:
+        await deliver(
+            slack,
+            settings,
+            channel,
+            messages.answer_in_thread(asker, settings.owner_user_id, answer),
+            thread_ts=original_thread,
+            target_label=f"<#{channel}> (thread reply)",
+        )
+    except (SlackError, httpx.HTTPError) as exc:
+        errors.append(f"thread reply: {exc}")
+    error = "; ".join(errors) or None
+    await slack.post_message(reply.dm_channel, messages.owner_confirmation(commit_url, error), thread_ts=reply.thread_ts)
+    return OwnerReplyResult(status="answered", commit_url=commit_url, error=error)
+
+
+def knowledge_source(settings: Settings) -> knowledge_store.KnowledgeSource:
+    return knowledge_store.KnowledgeSource(
+        token=settings.github_token,
+        repo=settings.github_repo,
+        path=settings.knowledge_path,
+        branch=settings.knowledge_branch,
+    )
 
 
 @workflows.activity(retry_policy_max_attempts=3)

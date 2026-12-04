@@ -1,6 +1,8 @@
 import json
 
-from worker import messages, qa
+from worker import knowledge_store, messages, qa
+
+PACK = knowledge_store.bundled_knowledge()
 
 OWNER = "U0CC1A4LUPP"
 
@@ -50,7 +52,7 @@ def test_messages_never_contain_client_contacts() -> None:
 
 
 def test_knowledge_pack_has_no_client_emails() -> None:
-    pack = qa.knowledge_pack()
+    pack = PACK
     assert "@kakaobank.com" not in pack
     assert "@p.kakaobank.com" not in pack
 
@@ -68,7 +70,7 @@ def test_clean_question_strips_mentions() -> None:
 def test_parse_answer_json_and_sources_rendered_as_titles() -> None:
     raw = json.dumps({"answer": "Go to the service desk [S5].", "sources": ["S5"], "covered": True})
     answer = qa.parse_answer(raw, OWNER)
-    reply = qa.format_reply(answer)
+    reply = qa.format_reply(answer, PACK)
     assert "[S5]" not in reply
     assert "Bringing your Mistral laptop into the office (registration)" in reply
 
@@ -78,7 +80,7 @@ def test_parse_answer_code_fence_and_unknown_source() -> None:
     answer = qa.parse_answer(raw, OWNER)
     assert answer.covered is False
     assert f"<@{OWNER}>" in answer.answer
-    assert "Source:" not in qa.format_reply(answer)
+    assert "Source:" not in qa.format_reply(answer, PACK)
 
 
 def test_parse_answer_empty_falls_back_to_owner() -> None:
@@ -88,7 +90,7 @@ def test_parse_answer_empty_falls_back_to_owner() -> None:
 
 
 def test_system_prompt_embeds_pack() -> None:
-    prompt = qa.system_prompt()
+    prompt = qa.system_prompt(PACK)
     assert "{knowledge}" not in prompt
     assert "## [S4] Two laptops" in prompt
 
@@ -100,10 +102,31 @@ def test_parse_answer_links_yj_to_owner() -> None:
 
 def test_format_reply_splits_inline_bullets() -> None:
     answer = qa.QaAnswer(answer="• Use KakaoTalk or email. • Nothing else.", sources=[])
-    assert qa.format_reply(answer) == "• Use KakaoTalk or email.\n• Nothing else."
+    assert qa.format_reply(answer, PACK) == "• Use KakaoTalk or email.\n• Nothing else."
 
 
 def test_parse_answer_links_stan_but_not_full_name() -> None:
     raw = json.dumps({"answer": "Ask Stan or @Stan. Stan (Stanislas Pesic) helps.", "sources": [], "covered": True})
     text = qa.parse_answer(raw, OWNER).answer
     assert text == "Ask <@U0A9JFY83D0> or <@U0A9JFY83D0>. Stan (Stanislas Pesic) helps."
+
+
+def test_parking_is_in_the_pack() -> None:
+    assert "https://naver.me/FZ277oQY" in PACK
+    assert "free parking" in PACK
+
+
+def test_needs_owner_only_for_unknown_on_topic() -> None:
+    assert qa.QaAnswer(answer="x", covered=False).needs_owner is True
+    assert qa.QaAnswer(answer="x", covered=False, off_topic=True).needs_owner is False
+    assert qa.QaAnswer(answer="x", covered=True).needs_owner is False
+
+
+def test_format_reply_empty_answer_has_no_source_line() -> None:
+    assert qa.format_reply(qa.QaAnswer(answer="", sources=["S5"], covered=False), PACK) == ""
+
+
+def test_unknown_reply_with_and_without_hint() -> None:
+    assert messages.unknown_question_reply("U1", OWNER).startswith("<@U1> I don't have the answer")
+    with_hint = messages.unknown_question_reply("U1", OWNER, "Ask #ask-navan.")
+    assert with_hint.startswith("<@U1> Ask #ask-navan.") and f"asked <@{OWNER}>" in with_hint

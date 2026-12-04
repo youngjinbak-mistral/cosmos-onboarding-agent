@@ -149,3 +149,63 @@ def arrival_note(remind_on: str | None, status: str) -> str:
 
 def dry_run_wrapper(target: str, text: str) -> str:
     return f":test_tube: *[DRY RUN]* would send to {target}:\n{text}"
+
+
+PENDING_EVENT_TYPE = "cosmos_pending_question"
+SKIP_WORDS = {"skip", "ignore", "pass", "n/a", "na"}
+
+
+def pending_metadata(channel: str, thread_ts: str, asker: str, question: str, status: str = "open") -> dict[str, Any]:
+    return {
+        "event_type": PENDING_EVENT_TYPE,
+        "event_payload": {
+            "channel": channel,
+            "thread_ts": thread_ts,
+            "asker": asker,
+            "question": question[:2000],
+            "status": status,
+        },
+    }
+
+
+def unknown_question_reply(asker: str, owner_id: str, draft: str = "") -> str:
+    note = f"_I've asked <@{owner_id}> and will reply in this thread once there is an answer._"
+    hint = draft.strip()
+    if hint:
+        return f"<@{asker}> {hint}\n{note}"
+    return f"<@{asker}> I don't have the answer to this yet. {note}"
+
+
+def pending_question_dm(asker: str, channel: str, question: str) -> tuple[str, list[dict[str, Any]]]:
+    quoted = "\n".join(f"> {line}" for line in question.splitlines() or [question])
+    text = f"New question without an answer, from <@{asker}> in <#{channel}>"
+    blocks = [
+        _section(f":question: *New question I couldn't answer*, from <@{asker}> in <#{channel}>:\n{quoted}"),
+        {
+            "type": "context",
+            "elements": [
+                {
+                    "type": "mrkdwn",
+                    "text": "*Reply in this thread* with the answer: I'll post it to the asker and add it to the "
+                    "Cosmos onboarding pack so I can answer it next time. Reply `skip` to drop it.",
+                }
+            ],
+        },
+    ]
+    return text, blocks
+
+
+def pending_status_blocks(blocks: list[dict[str, Any]], status_line: str) -> list[dict[str, Any]]:
+    kept = [b for b in blocks if b.get("type") != "context"]
+    return [*kept, {"type": "context", "elements": [{"type": "mrkdwn", "text": status_line}]}]
+
+
+def answer_in_thread(asker: str, owner_id: str, answer: str) -> str:
+    return f"<@{asker}> <@{owner_id}> answered:\n{answer}"
+
+
+def owner_confirmation(commit_url: str | None, error: str | None) -> str:
+    if not error:
+        return f":white_check_mark: Posted to the asker and added to the onboarding pack (<{commit_url}|commit>)."
+    done = f"Added to the onboarding pack (<{commit_url}|commit>). " if commit_url else ""
+    return f":warning: {done}Something failed ({error}). Please finish it by hand."

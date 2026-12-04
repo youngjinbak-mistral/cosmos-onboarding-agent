@@ -6,8 +6,10 @@ from pathlib import Path
 from mistralai.client import Mistral
 from mistralai.client.errors import SDKError
 
-from worker import qa
+from worker import knowledge_store, qa
 from worker.config import load_settings
+
+PACK = knowledge_store.bundled_knowledge()
 
 
 async def main() -> None:
@@ -24,7 +26,7 @@ async def main() -> None:
                     model=sys.argv[1] if len(sys.argv) > 1 else settings.qa_model,
                     temperature=0.1,
                     response_format={"type": "json_object"},
-                    messages=[{"role": "system", "content": qa.system_prompt()}, {"role": "user", "content": case["question"]}],
+                    messages=[{"role": "system", "content": qa.system_prompt(PACK)}, {"role": "user", "content": case["question"]}],
                 )
                 break
             except SDKError as error:
@@ -33,7 +35,7 @@ async def main() -> None:
                 await asyncio.sleep(10 * (attempt + 1))
         await asyncio.sleep(2)
         answer = qa.parse_answer(response.choices[0].message.content, settings.owner_user_id)
-        print(json.dumps({"id": case["id"], "covered": answer.covered, "reply": qa.format_reply(answer)}, ensure_ascii=False))
+        print(json.dumps({"id": case["id"], "covered": answer.covered, "escalate": answer.needs_owner, "reply": qa.format_reply(answer, PACK)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

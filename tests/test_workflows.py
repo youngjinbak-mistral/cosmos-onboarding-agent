@@ -25,6 +25,8 @@ ACTIVITIES = [
     activities.send_onboarding_checklist,
     activities.draft_answer,
     activities.post_answer,
+    activities.escalate_question,
+    activities.handle_owner_reply,
     activities.plan_arrival,
     activities.send_arrival_reminder,
 ]
@@ -36,8 +38,21 @@ def slack_request(event: dict[str, Any]) -> dict[str, Any]:
 
 
 class SlackMock:
-    def __init__(self, router: respx.MockRouter, bots: set[str] | None = None, current_blocks: list | None = None) -> None:
+    def __init__(
+        self,
+        router: respx.MockRouter,
+        bots: set[str] | None = None,
+        current_blocks: list | None = None,
+        parent: dict[str, Any] | None = None,
+    ) -> None:
         self.posts: list[dict[str, Any]] = []
+        self.parent = parent
+
+        def replies(request: httpx.Request) -> httpx.Response:
+            assert request.url.params["include_all_metadata"] == "true"
+            return httpx.Response(200, json={"ok": True, "messages": [self.parent] if self.parent else []})
+
+        router.get("https://slack.com/api/conversations.replies").mock(side_effect=replies)
         self.updates: list[dict[str, Any]] = []
         self.current_blocks = current_blocks
         bots = bots or set()
@@ -230,3 +245,115 @@ async def test_past_date_is_refused(temporal_env, slack_router) -> None:
     assert result["plan"]["status"] == "past"
     assert "already passed" in json.dumps(slack.updates[0]["blocks"])
     assert slack.posts == []
+
+
+async def test_unknown_question_is_escalated_to_owner(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    fake = FakeMistral(json.dumps({"answer": "Not in the pack.", "sources": [], "covered": False, "off_topic": False}))
+    monkeypatch.setattr(activities, "get_mistral_client", lambda: fake)
+    slack = SlackMock(slack_router)
+    result = await run(
+        temporal_env,
+        "cosmos-onsite-slack-events",
+        slack_request({"type": "app_mention", "channel": CHANNEL, "user": "U_NEW", "text": "<@UBOT> is there a gym?", "ts": "5.5"}),
+    )
+    assert result["action"] == "escalated"
+    thread_reply, dm = slack.posts
+    assert thread_reply["channel"] == CHANNEL and thread_reply["thread_ts"] == "5.5"
+    assert "I've asked" in thread_reply["text"] and "Not in the pack." in thread_reply["text"]
+    assert dm["channel"] == OWNER
+    payload = dm["metadata"]["event_payload"]
+    assert dm["metadata"]["event_type"] == messages.PENDING_EVENT_TYPE
+    assert payload == {"channel": CHANNEL, "thread_ts": "5.5", "asker": "U_NEW", "question": "is there a gym?", "status": "open"}
+
+
+async def test_off_topic_is_not_escalated(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    fake = FakeMistral(json.dumps({"answer": "I can only help...", "sources": [], "covered": False, "off_topic": True}))
+    monkeypatch.setattr(activities, "get_mistral_client", lambda: fake)
+    slack = SlackMock(slack_router)
+    result = await run(
+        temporal_env,
+        "cosmos-onsite-slack-events",
+        slack_request({"type": "app_mention", "channel": CHANNEL, "user": "U_NEW", "text": "<@UBOT> a poem", "ts": "5.6"}),
+    )
+    assert result["action"] == "answered"
+    assert [p["channel"] for p in slack.posts] == [CHANNEL]
+
+
+def pending_parent(status: str = "open") -> dict[str, Any]:
+    _, blocks = messages.pending_question_dm("U_NEW", CHANNEL, "is there a gym?")
+    return {
+        "ts": "9.1",
+        "blocks": blocks,
+        "metadata": messages.pending_metadata(CHANNEL, "5.5", "U_NEW", "is there a gym?", status),
+    }
+
+
+def owner_dm_reply(text: str, user: str = OWNER, thread_ts: str = "9.1") -> dict[str, Any]:
+    return slack_request(
+        {"type": "message", "channel": "D_OWNER", "channel_type": "im", "user": user, "text": text, "ts": "9.9", "thread_ts": thread_ts}
+    )
+
+
+async def test_owner_answer_posts_to_asker_and_commits(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    monkeypatch.setenv("COSMOS_GITHUB_TOKEN", "ghp-test")
+    from worker import knowledge_store
+    import base64
+
+    knowledge_store._cache.clear()
+    slack = SlackMock(slack_router, parent=pending_parent())
+    url = "https://api.github.com/repos/youngjinbak-mistral/cosmos-onboarding-agent/contents/src/worker/knowledge/cosmos_onsite.md"
+    slack_router.get(url).mock(
+        return_value=httpx.Response(200, json={"content": base64.b64encode(b"## [S1] A\n- a\n").decode(), "sha": "s1"})
+    )
+    put = slack_router.put(url).mock(
+        return_value=httpx.Response(200, json={"commit": {"html_url": "https://github.com/x/commit/1"}})
+    )
+    result = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("Yes, 3F, free for tenants."))
+    assert result["owner_reply"]["status"] == "answered"
+    assert result["owner_reply"]["commit_url"] == "https://github.com/x/commit/1"
+    committed = base64.b64decode(json.loads(put.calls[0].request.content)["content"]).decode()
+    assert "Q: is there a gym?" in committed and "A: Yes, 3F, free for tenants." in committed
+    assert slack.updates[0]["metadata"]["event_payload"]["status"] == "answered"
+    thread_answer = next(p for p in slack.posts if p["channel"] == CHANNEL)
+    assert thread_answer["thread_ts"] == "5.5" and "Yes, 3F" in thread_answer["text"]
+    confirmation = next(p for p in slack.posts if p["channel"] == "D_OWNER")
+    assert "commit" in confirmation["text"] and confirmation["thread_ts"] == "9.1"
+    knowledge_store._cache.clear()
+
+
+async def test_owner_answer_without_github_token_still_answers(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    monkeypatch.delenv("COSMOS_GITHUB_TOKEN", raising=False)
+    slack = SlackMock(slack_router, parent=pending_parent())
+    result = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("Yes, 3F."))
+    assert result["owner_reply"]["status"] == "answered"
+    assert "COSMOS_GITHUB_TOKEN" in result["owner_reply"]["error"]
+    assert any(p["channel"] == CHANNEL for p in slack.posts)
+    assert ":warning:" in next(p for p in slack.posts if p["channel"] == "D_OWNER")["text"]
+
+
+async def test_owner_skip(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    slack = SlackMock(slack_router, parent=pending_parent())
+    result = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("skip"))
+    assert result["owner_reply"]["status"] == "skipped"
+    assert slack.posts == []
+    assert slack.updates[0]["metadata"]["event_payload"]["status"] == "skipped"
+
+
+async def test_owner_reply_ignored_when_closed_not_pending_or_not_owner(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    slack = SlackMock(slack_router, parent=pending_parent("answered"))
+    closed = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("again"))
+    assert closed["owner_reply"]["status"] == "ignored: already closed"
+    slack.parent = {"ts": "9.1", "blocks": []}
+    other = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("hi"))
+    assert other["owner_reply"]["status"] == "ignored: not a pending question"
+    stranger = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("hi", user="U_X"))
+    assert stranger["owner_reply"]["status"] == "ignored: not the owner"
+    top_level = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("hi", thread_ts="9.9"))
+    assert top_level["action"] == "ignored"
+    assert slack.updates == []

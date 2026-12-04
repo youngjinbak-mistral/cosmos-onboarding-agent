@@ -22,3 +22,5 @@
 {"id": "meetings", "question": "What are the recurring Cosmos meetings I should attend?", "kind": "covered", "expect": "Daily with KKB 10:30, internal daily 16:30, internal weekly Wed 11:00, weekly with KKB Thu 11:00 room B6; calendar is source of truth, ask YJ for invites."}
 {"id": "breakfast", "question": "How much is breakfast at the hotel?", "kind": "covered", "expect": "KRW 44,000 per day extra."}
 {"id": "outside-meeting", "question": "I have a meeting at the KKB AI Lab office, can I take my KKB laptop?", "kind": "covered", "expect": "No, KKB laptop stays in Alpha Dom; bring Mistral laptop or at least notebook and pen."}
+{"id": "parking", "question": "Where can I park my car near the office?", "kind": "covered", "expect": "No client parking; Pangyo public parking lot link; Gravity Pangyo free parking conditional, ask YJ."}
+{"id": "unknown-gym", "question": "Is there a gym I can use near the KKB office?", "kind": "unknown", "expect": "Not covered: escalate to YJ (covered false, off_topic false)."}

@@ -17,6 +17,10 @@ class Settings:
     dry_run: bool
     dry_run_user_id: str
     qa_model: str
+    github_token: str
+    github_repo: str
+    knowledge_path: str
+    knowledge_branch: str
 
 
 def load_settings() -> Settings:
@@ -28,4 +32,8 @@ def load_settings() -> Settings:
         dry_run=_flag("COSMOS_DRY_RUN", False),
         dry_run_user_id=os.environ.get("COSMOS_DRY_RUN_USER_ID", owner),
         qa_model=os.environ.get("COSMOS_QA_MODEL", "mistral-medium-latest"),
+        github_token=os.environ.get("COSMOS_GITHUB_TOKEN", ""),
+        github_repo=os.environ.get("COSMOS_GITHUB_REPO", "youngjinbak-mistral/cosmos-onboarding-agent"),
+        knowledge_path=os.environ.get("COSMOS_KNOWLEDGE_PATH", "src/worker/knowledge/cosmos_onsite.md"),
+        knowledge_branch=os.environ.get("COSMOS_KNOWLEDGE_BRANCH", "main"),
     )

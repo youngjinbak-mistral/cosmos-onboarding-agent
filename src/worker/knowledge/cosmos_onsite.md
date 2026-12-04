@@ -2,7 +2,7 @@
 
 Owner: Youngjin Bak (YJ), Deployment Strategist and program lead for Cosmos.
 Scope: everything a Mistral team member needs before and during on-site work at KakaoBank (KKB) in Pangyo.
-Last reviewed: 2026-12-03 (YJ review).
+Last reviewed: 2026-12-04 (YJ review).
 
 ## [S1] Program context
 - Cosmos is the internal code name for the KakaoBank program: a 2-year strategic partnership to co-develop a domain-specific financial LLM deployed entirely inside KakaoBank's own infrastructure.
@@ -120,3 +120,8 @@ There are two kinds of KKB ID:
 ## [S14] What this bot does not know
 - Visa or immigration rules, personal tax or HR contract questions, and any client-internal information.
 - For these, ask YJ (Youngjin Bak) or HR, and for expenses #ask-navan.
+
+## [S15] Parking
+- KakaoBank (the client) does not provide parking.
+- Park at the Pangyo public parking lot, right next to the KKB office and Gravity Pangyo: https://naver.me/FZ277oQY
+- Parking at Gravity Pangyo: ask YJ first. Mistral has a conditional deal for free parking there, valid only while a Mistral team member is staying at the hotel.

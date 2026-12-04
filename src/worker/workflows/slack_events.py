@@ -8,9 +8,14 @@ from mistralai.workflows.plugins.triggers import slack
 with workflows.workflow.unsafe.imports_passed_through():
     from worker.activities import (
         Delivery,
+        EscalateInput,
+        OwnerReply,
+        OwnerReplyResult,
         QuestionInput,
         ReplyInput,
         draft_answer,
+        escalate_question,
+        handle_owner_reply,
         post_answer,
         post_channel_welcome,
         send_onboarding_checklist,
@@ -20,6 +25,7 @@ with workflows.workflow.unsafe.imports_passed_through():
 class SlackEventResult(BaseModel):
     action: str
     deliveries: list[Delivery] = []
+    owner_reply: OwnerReplyResult | None = None
 
 
 @workflows.workflow.define(name="cosmos-onsite-slack-events", execution_timeout=timedelta(minutes=15))
@@ -47,14 +53,46 @@ class CosmosOnsiteSlackEvents:
                     thread_ts=message.thread_ts,
                 )
                 draft = await draft_answer(question)
+                thread_ts = message.thread_ts or message.ts
+                if draft.needs_owner:
+                    escalated = await escalate_question(
+                        EscalateInput(
+                            channel=message.channel,
+                            thread_ts=thread_ts,
+                            asker=message.user,
+                            question=draft.question,
+                            draft=draft.reply,
+                        )
+                    )
+                    return SlackEventResult(action="escalated", deliveries=[escalated])
                 delivery = await post_answer(
                     ReplyInput(
                         channel=message.channel,
-                        thread_ts=message.thread_ts or message.ts,
+                        thread_ts=thread_ts,
                         user=message.user,
                         reply=draft.reply,
                     )
                 )
                 return SlackEventResult(action="answered", deliveries=[delivery])
+            case slack.MessagePosted(body=body):
+                message = body.event
+                is_thread_reply = bool(message.thread_ts) and message.thread_ts != message.ts
+                if (
+                    message.channel_type != "im"
+                    or message.bot_id
+                    or not message.user
+                    or not message.channel
+                    or not is_thread_reply
+                ):
+                    return SlackEventResult(action="ignored")
+                result = await handle_owner_reply(
+                    OwnerReply(
+                        dm_channel=message.channel,
+                        thread_ts=message.thread_ts or "",
+                        user=message.user,
+                        text=message.text or "",
+                    )
+                )
+                return SlackEventResult(action="owner_reply", owner_reply=result)
             case _:
                 return SlackEventResult(action="ignored")
