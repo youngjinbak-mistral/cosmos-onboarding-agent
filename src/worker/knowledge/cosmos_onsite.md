@@ -66,11 +66,14 @@ There are two kinds of KKB ID:
 - Create a KakaoTalk account: it is used for client-facing communication and for file or message transfer to the KKB laptop.
 - Add Youngjin Bak (YJ) on KakaoTalk by phone number (+82-10-6231-0123) or with the QR code on the KakaoBank Notion page, and send "hi" to be invited to the chats.
 
-## [S8] Client-side tools
+## [S8] Client-side tools (on the KKB laptop)
 - Messages and file sharing with the client: KakaoTalk.
 - Issue tracker: GitLab (on the client side).
 - File sharing on client laptops: Google Drive (KKB side).
-- Meeting rooms at KKB: requested by email.
+- Meeting rooms at KKB: check and book directly in KKB G-Suite (calendar).
+- VS Code: installer and setup files in this Google Drive folder (only accessible from the KKB laptop): https://drive.google.com/drive/folders/1uDqGPSiF9odL3XZ8dCqcAtaCADhjy6My
+- No coding agent (LLM) is accessible on the KKB laptop as of 2026; Vibe will be available once it is fully deployed (expected by January 2027).
+- If you need any specific tool or software on the KKB laptop, ask the bot in #onsite-cosmos so the requirements can be aggregated and discussed.
 
 ## [S9] Location and logistics
 - KKB site: Alpha Dom Tower (알파돔타워), 6th floor, 152 Pangyoyeok-ro, Bundang-gu, Seongnam-si, Gyeonggi-do (경기 성남시 분당구 판교역로 152). It is right at Pangyo Station.
