@@ -1,0 +1,30 @@
+[project]
+name = "cosmos-onboarding-agent"
+version = "0.1.0"
+description = "Cosmos Onsite Buddy: onboarding bot for the #onsite-cosmos Slack channel, on Mistral Workflows"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "mistralai-workflows>=4.0.0,<5",
+    "mistralai-workflows-plugins-triggers>=0.2.0",
+    "httpx>=0.27",
+    "pydantic>=2.12",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "respx>=0.22",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/worker"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
