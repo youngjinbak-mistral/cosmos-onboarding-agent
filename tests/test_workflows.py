@@ -357,3 +357,20 @@ async def test_owner_reply_ignored_when_closed_not_pending_or_not_owner(temporal
     top_level = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("hi", thread_ts="9.9"))
     assert top_level["action"] == "ignored"
     assert slack.updates == []
+
+
+async def test_model_failure_gets_a_busy_reply_not_silence(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+
+    async def rate_limited(**_: Any) -> Any:
+        raise RuntimeError("429 Too Many Requests")
+
+    monkeypatch.setattr(activities, "get_mistral_client", lambda: SimpleNamespace(chat=SimpleNamespace(complete_async=rate_limited)))
+    slack = SlackMock(slack_router)
+    result = await run(
+        temporal_env,
+        "cosmos-onsite-slack-events",
+        slack_request({"type": "app_mention", "channel": CHANNEL, "user": "U_NEW", "text": "<@UBOT> hotel?", "ts": "7.7"}),
+    )
+    assert result["action"] == "answered"
+    assert slack.posts[0]["thread_ts"] == "7.7" and "too many requests" in slack.posts[0]["text"]

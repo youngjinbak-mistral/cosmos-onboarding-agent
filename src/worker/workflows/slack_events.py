@@ -8,6 +8,7 @@ from mistralai.workflows.plugins.triggers import slack
 with workflows.workflow.unsafe.imports_passed_through():
     from worker.activities import (
         Delivery,
+        DraftAnswer,
         EscalateInput,
         OwnerReply,
         OwnerReplyResult,
@@ -20,6 +21,9 @@ with workflows.workflow.unsafe.imports_passed_through():
         post_channel_welcome,
         send_onboarding_checklist,
     )
+
+
+BUSY_REPLY = "Sorry, I couldn't answer just now (I'm getting too many requests). Please ask me again in a minute."
 
 
 class SlackEventResult(BaseModel):
@@ -52,7 +56,10 @@ class CosmosOnsiteSlackEvents:
                     ts=message.ts,
                     thread_ts=message.thread_ts,
                 )
-                draft = await draft_answer(question)
+                try:
+                    draft = await draft_answer(question)
+                except Exception:
+                    draft = DraftAnswer(reply=BUSY_REPLY, covered=True)
                 thread_ts = message.thread_ts or message.ts
                 if draft.needs_owner:
                     escalated = await escalate_question(

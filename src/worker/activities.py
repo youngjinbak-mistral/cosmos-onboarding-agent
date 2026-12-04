@@ -93,7 +93,11 @@ async def send_onboarding_checklist(channel: str, user: str) -> Delivery:
     return await deliver(slack, settings, user, text, blocks)
 
 
-@workflows.activity(start_to_close_timeout=datetime.timedelta(minutes=2), retry_policy_max_attempts=3)
+@workflows.activity(
+    start_to_close_timeout=datetime.timedelta(minutes=2),
+    retry_policy_max_attempts=6,
+    retry_policy_backoff_coefficient=2.0,
+)
 async def draft_answer(question: QuestionInput) -> DraftAnswer:
     settings = load_settings()
     text = qa.clean_question(question.text)
