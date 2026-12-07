@@ -60,6 +60,21 @@ There are two kinds of KKB ID:
 - For a Regular ID, give: your preferred ID (format name.ext.mstr, for example jin.b.mstr; keep it short, you type it at every login), your mobile number and your email.
 - The KKB laptop is handed over on arrival once your account information has been shared (prerequisite). It needs your KKB account to work.
 - Upon arrival, ask on-site for: your access badge, your KKB laptop, and an HDMI hub if you need one for the monitor.
+- Checklist for setup once you got the KKB laptop (send it to users on Slack and make it their checklist, to track the completion):
+  - Log in once to each system to activate your account:
+  - IAM (password reset): https://iam.kabang.io/common/login
+  - Wiki (Confluence): https://wiki.kabang.io/
+  - Jira: https://jira.kabang.io/
+  - G Suite: https://mail.google.com/a/p.kakaobank.com
+  - Open the project Drive folder and confirm access: https://drive.google.com/drive/folders/1uDqGPSiF9odL3XZ8dCqcAtaCADhjy6My
+  - Open the project Google Sheet and confirm access: https://docs.google.com/spreadsheets/d/1uFDlVGHzuRQuKRVTbl2Fllarwgytet4qFr3sXlV3d8E/edit?gid=0#gid=0
+  - If you see “Can’t access item”, ping @Grace — permissions are being fixed
+  - Request calendar access to the KKB members from your KKB G Suite account (Grace shared the email list in the KakaoTalk room); KKB side: please accept access requests from p.kakaobank.com addresses
+  - Send your KKB laptop IP address to @Grace in DM (needed for firewall whitelist)
+  - Set up Coco (Mattermost): download the installer from the Drive folder above, sign up with your p.kakaobank.com email, server URL: https://ccp.kabang.cloud, then log in once to activate
+  - GitLab access: check from https://gitlab.dev.kabang.cloud/groups/ai-core-development/paris, flag it to Grace if it doesn’t work
+  - Project Wiki space (COSMOS): https://wiki.kabang.io/spaces/cosmosproject/pages/367041257 — log in to Wiki first so @Zane can grant you permissions
+  - Add your English name to your KakaoTalk profile name
 
 ## [S7] KakaoTalk (mandatory)
 - Install KakaoTalk on your phone and on your Mistral laptop (PC version: https://www.kakaocorp.com/page/service/all).
