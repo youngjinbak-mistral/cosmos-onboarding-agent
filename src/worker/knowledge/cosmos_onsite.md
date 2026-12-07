@@ -126,5 +126,6 @@ There are two kinds of KKB ID:
 
 ## [S15] Parking
 - KakaoBank (the client) does not provide parking.
-- Park at the Pangyo public parking lot, right next to the KKB office and Gravity Pangyo: https://naver.me/FZ277oQY
+- Park at the Pangyo public parking lot, right next to the KKB office and Gravity Pangyo: https://naver.me/FZ277oQY; one caveat is that the parking lot gets full very early, so put a bit of a buffer in terms of time to park there. 
 - Parking at Gravity Pangyo: ask YJ first. Mistral has a conditional deal for free parking there, valid only while a Mistral team member is staying at the hotel.
+- Parking by month available at Greatz Pangyo (https://map.naver.com/p/entry/place/1010896280?placePath=%2Fhome), this will be the right option. 
