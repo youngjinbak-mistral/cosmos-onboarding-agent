@@ -143,4 +143,12 @@ There are two kinds of KKB ID:
 - KakaoBank (the client) does not provide parking.
 - Park at the Pangyo public parking lot, right next to the KKB office and Gravity Pangyo: https://naver.me/FZ277oQY; one caveat is that the parking lot gets full very early, so put a bit of a buffer in terms of time to park there. 
 - Parking at Gravity Pangyo: ask YJ first. Mistral has a conditional deal for free parking there, valid only while a Mistral team member is staying at the hotel.
-- Parking by month available at Greatz Pangyo (https://map.naver.com/p/entry/place/1010896280?placePath=%2Fhome), this will be the right option. 
+- Parking by month available at Greatz Pangyo (https://map.naver.com/p/entry/place/1010896280?placePath=%2Fhome), this will be the right option.
+
+## [S16] On-site IT issues with KKB laptop: contact service desk first
+- Scope: all IT issues on-site: equipment (KKB laptop, monitor, HDMI hub, badge), network/WLAN, client-side tools (i.e. video conferencing).
+- Steps:
+  1. Contact the service desk first.
+  2. In parallel, post in #onsite-cosmos for internal knowledge sharing.
+  3. If the service desk does not know, ask which team to contact, then inquire at the contact point they give you.
+  4. If still unresolved, share the details and the service desk's answer back to YJ (Youngjin Bak) or the KKB program team (Zane).
