@@ -125,7 +125,7 @@ There are two kinds of KKB ID:
 ## [S12] Mobile data
 - A Korean mobile plan with unlimited data is useful on-site, because the KKB network is air-gapped and some KKB rooms allow your own laptop only through phone tethering.
 - Mistral's policy caps professional mobile subscriptions (EUR 40 / GBP 50 / USD 75 / SGD 65 per month) with eligibility checked with your manager and IT first. There is no KRW amount: ask your manager and #ask-finance before subscribing.
-- A WLAN router will be installed in the KKB office on 2026-12-08 (expected); this will be updated.
+- You can now use wifi (not yet fully approved as of 12/9). They are hidden, so directly input the login info. SSid: 5G500_2G_34972C, PW: KKBcosmosMstr26!
 
 ## [S13] Meeting rhythm (times in KST)
 - Daily sync with KKB: weekdays 10:30-11:00.
