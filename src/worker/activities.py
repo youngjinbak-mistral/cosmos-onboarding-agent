@@ -176,6 +176,11 @@ async def handle_owner_reply(reply: OwnerReply) -> OwnerReplyResult:
     parent = await slack.thread_parent(reply.dm_channel, reply.thread_ts)
     metadata = (parent or {}).get("metadata") or {}
     if metadata.get("event_type") != messages.PENDING_EVENT_TYPE:
+        await slack.post_message(
+            reply.dm_channel,
+            "I couldn't link this reply to an open question, so I ignored it.",
+            thread_ts=reply.thread_ts,
+        )
         return OwnerReplyResult(status="ignored: not a pending question")
     payload = metadata.get("event_payload") or {}
     if payload.get("status") != "open":

@@ -335,6 +335,50 @@ async def test_owner_answer_without_github_token_still_answers(temporal_env, sla
     assert ":warning:" in next(p for p in slack.posts if p["channel"] == "D_OWNER")["text"]
 
 
+async def test_owner_forwarded_reply_with_attachment_is_accepted(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    monkeypatch.setenv("COSMOS_GITHUB_TOKEN", "ghp-test")
+    from worker import knowledge_store
+    import base64
+
+    knowledge_store._cache.clear()
+    slack = SlackMock(slack_router, parent=pending_parent())
+    url = "https://api.github.com/repos/youngjinbak-mistral/cosmos-onboarding-agent/contents/src/worker/knowledge/cosmos_onsite.md"
+    slack_router.get(url).mock(
+        return_value=httpx.Response(200, json={"content": base64.b64encode(b"## [S1] A\n- a\n").decode(), "sha": "s1"})
+    )
+    put = slack_router.put(url).mock(
+        return_value=httpx.Response(200, json={"commit": {"html_url": "https://github.com/x/commit/1"}})
+    )
+    event = {
+        "type": "message",
+        "subtype": "message_forwarded",
+        "channel": "D_OWNER",
+        "channel_type": "im",
+        "user": OWNER,
+        "text": "Yes, add it. <https://example.com|link>",
+        "ts": "9.9",
+        "thread_ts": "9.1",
+        "attachments": [{"text": "KKB laptop setup: log in once to IAM, Wiki, Jira, G Suite; open the project Drive folder."}],
+    }
+    result = await run(temporal_env, "cosmos-onsite-slack-events", slack_request(event))
+    assert result["action"] == "owner_reply"
+    assert result["owner_reply"]["status"] == "answered"
+    committed = base64.b64decode(json.loads(put.calls[0].request.content)["content"]).decode()
+    assert "KKB laptop setup" in committed
+    thread_answer = next(p for p in slack.posts if p["channel"] == CHANNEL)
+    assert "KKB laptop setup" in thread_answer["text"]
+    knowledge_store._cache.clear()
+
+
+async def test_owner_reply_to_unknown_thread_posts_note(temporal_env, slack_router, monkeypatch) -> None:
+    monkeypatch.setenv("COSMOS_DRY_RUN", "false")
+    slack = SlackMock(slack_router, parent={"ts": "9.1", "blocks": [], "metadata": {"event_type": "something_else"}})
+    result = await run(temporal_env, "cosmos-onsite-slack-events", owner_dm_reply("hello"))
+    assert result["owner_reply"]["status"] == "ignored: not a pending question"
+    assert any("couldn't link" in p["text"] for p in slack.posts if p["channel"] == "D_OWNER")
+
+
 async def test_owner_skip(temporal_env, slack_router, monkeypatch) -> None:
     monkeypatch.setenv("COSMOS_DRY_RUN", "false")
     slack = SlackMock(slack_router, parent=pending_parent())
