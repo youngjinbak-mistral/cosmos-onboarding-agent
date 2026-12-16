@@ -26,6 +26,15 @@ with workflows.workflow.unsafe.imports_passed_through():
 BUSY_REPLY = "Sorry, I couldn't answer just now (I'm getting too many requests). Please ask me again in a minute."
 
 
+def message_text(message: slack.SlackMessage) -> str:
+    parts = [(message.text or "").strip()]
+    for attachment in message.attachments:
+        content = str(attachment.get("text") or attachment.get("fallback") or "").strip()
+        if content:
+            parts.append(content)
+    return "\n".join(part for part in parts if part)
+
+
 class SlackEventResult(BaseModel):
     action: str
     deliveries: list[Delivery] = []
@@ -81,7 +90,7 @@ class CosmosOnsiteSlackEvents:
                     )
                 )
                 return SlackEventResult(action="answered", deliveries=[delivery])
-            case slack.MessagePosted(body=body):
+            case slack.MessagePosted(body=body) | slack.MessageOther(body=body):
                 message = body.event
                 is_thread_reply = bool(message.thread_ts) and message.thread_ts != message.ts
                 if (
@@ -97,7 +106,7 @@ class CosmosOnsiteSlackEvents:
                         dm_channel=message.channel,
                         thread_ts=message.thread_ts or "",
                         user=message.user,
-                        text=message.text or "",
+                        text=message_text(message),
                     )
                 )
                 return SlackEventResult(action="owner_reply", owner_reply=result)
